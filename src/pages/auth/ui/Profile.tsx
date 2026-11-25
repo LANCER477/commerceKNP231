@@ -6,6 +6,7 @@ import type CartType from "../../../entities/cart/model/CartType";
 import CartDao from "../../../entities/cart/api/CartDao";
 import { Link } from "react-router-dom";
 import BaseDao from "../../../entities/config/BaseDao";
+import "./Profile.css";
 
 export default function Profile() {
     const { user, setUser, showToast } = useContext(AppContext);
@@ -139,18 +140,49 @@ export default function Profile() {
 
             </div>
 
-            <div className="col col-4 offset-1 border" style={{ minHeight: 500 }}>
-                <h2 className="display-5">Історія замовлень</h2>
-                {history.map((cart, i) => {
-                    const cnt = cart.cartItems.reduce((n, item) => n + item.quantity, 0);
-                    return <Link to={"/cart/" + cart.id} key={cart.id ?? i}>
-                        {cart.createDt && new Date(cart.createDt).pretty()}<br />
-                        Загальна сума: {cart.price}, {cnt} {"Товар".ending(cnt, "ів", "", "и")}
-                        {cart.cartItems.map(ci => <p>
-                            {ci.product.title}
-                        </p>)}
-                    </Link>
-                })}
+            <div className="col col-4 offset-1 order-history-col">
+                <h2 className="display-6 mb-3">
+                    <i className="bi bi-clock-history me-2 text-info"></i>Історія замовлень
+                </h2>
+                {history.length === 0 ? (
+                    <p className="text-muted">Немає збережених замовлень</p>
+                ) : (
+                    <div className="profile-orders-list">
+                        {history.map((cart, i) => {
+                            const cnt = cart.cartItems ? cart.cartItems.reduce((n, item) => n + item.quantity, 0) : 0;
+                            const formattedPrice = (cart.price || 0).toLocaleString("uk-UA").replace(/\u00a0/g, " ");
+                            const dateRaw = cart.orderDt || cart.createDt;
+                            const dateStr = dateRaw ? new Date(dateRaw).pretty() : "Замовлення";
+                            return (
+                                <Link to={"/cart/" + cart.id} key={cart.id ?? i} className="profile-order-card text-decoration-none">
+                                    <div className="profile-order-card-header">
+                                        <span className="profile-order-date">
+                                            <i className="bi bi-calendar3 me-1"></i>{dateStr}
+                                        </span>
+                                        <span className="profile-order-badge">
+                                            {cnt} {cnt === 1 ? "товар" : cnt < 5 ? "товари" : "товарів"}
+                                        </span>
+                                    </div>
+                                    <div className="profile-order-items-preview">
+                                        {cart.cartItems && cart.cartItems.slice(0, 3).map((ci, itemIndex) => (
+                                            <span key={itemIndex} className="profile-order-item-title">
+                                                • {ci.product?.title || "Товар"}{ci.productVersion?.titleAddon ? ` (${ci.productVersion.titleAddon})` : ""}
+                                            </span>
+                                        ))}
+                                        {cart.cartItems && cart.cartItems.length > 3 && (
+                                            <span className="profile-order-item-more">ще +{cart.cartItems.length - 3}...</span>
+                                        )}
+                                    </div>
+                                    <div className="profile-order-card-footer">
+                                        <span className="profile-order-price-label">Сума:</span>
+                                        <span className="profile-order-price">{formattedPrice} грн</span>
+                                        <span className="profile-order-arrow">Детальніше →</span>
+                                    </div>
+                                </Link>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
         </div>
     </>;

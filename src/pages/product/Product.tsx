@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import "./ui/Product.css";
 import { useContext, useEffect, useState, useRef, type MouseEventHandler } from "react";
 import ProductDao from "../../entities/product/api/ProductDao";
@@ -6,9 +6,13 @@ import { AppContext } from "../../features/app_context/AppContext";
 import type ProductPageType from "../../entities/product/model/ProductPageType";
 import type { ProductVersionType } from "../../entities/product/model/ProductType";
 import ProductCard from "../../entities/product/ui/ProductCard";
+import SiteButton from "../../features/buttons/SiteButton";
+import CartDao from "../../entities/cart/api/CartDao";
+import type CartType from "../../entities/cart/model/CartType";
 
 export default function Product() {
-    const { setBusy, isBusy } = useContext(AppContext);
+    const { setBusy, isBusy, cart, setCart, showToast } = useContext(AppContext);
+    const navigate = useNavigate();
     const { slug } = useParams<string>();
     const [pageData, setPageData] = useState<ProductPageType | null>(null);
     const [selectedVersion, setSelectedVersion] = useState<ProductVersionType | null>(null);
@@ -47,6 +51,52 @@ export default function Product() {
     const hasMultipleVersions = Boolean(versions && versions.length > 1);
 
     const activeVersion = selectedVersion || (versions && versions.length > 0 ? versions[0] : null);
+
+    const activeId = activeVersion?.id || product.id;
+    const isCurrentInCart = Boolean(
+        (cart?.cartItems ?? []).find(ci => (ci.productVersion?.id || ci.product?.id || ci.productId) === activeId)
+    );
+
+    const buyActive = () => {
+        const itemVersion = activeVersion || null;
+        const currentItems = Array.isArray(cart?.cartItems) ? [...cart.cartItems] : [];
+        const itemPrice = itemVersion?.price || product.price || 0;
+        const itemTitle = product.title + (itemVersion?.titleAddon ? ` (${itemVersion.titleAddon})` : "");
+
+        const existingIdx = currentItems.findIndex(i =>
+            (i.productVersion?.id || i.product?.id || i.productId) === activeId
+        );
+
+        if (existingIdx >= 0) {
+            const existing = currentItems[existingIdx];
+            const newQty = (existing.quantity || 1) + 1;
+            currentItems[existingIdx] = {
+                ...existing,
+                quantity: newQty,
+                price: newQty * itemPrice
+            };
+        } else {
+            currentItems.push({
+                productId: product.id,
+                productVersionId: itemVersion?.id,
+                product: product,
+                productVersion: itemVersion,
+                quantity: 1,
+                price: itemPrice
+            });
+        }
+
+        const newTotal = currentItems.reduce((sum, item) => sum + (item.price || 0), 0);
+        const newCart: CartType = {
+            ...cart,
+            cartItems: currentItems,
+            price: newTotal
+        };
+
+        setCart(newCart);
+        CartDao.save(newCart);
+        showToast({ message: "Додано до кошику: " + itemTitle });
+    };
 
     return (
         <div className="product-page-container">
@@ -104,6 +154,24 @@ export default function Product() {
                                     </div>
                                 )}
                                 <div className="product-new-price">{activeVersion.price} ₴</div>
+                            </div>
+
+                            <div className="product-buy-btn-wrapper mt-3 mb-3">
+                                {isCurrentInCart ? (
+                                    <SiteButton action={() => navigate("/cart?checkout=true")}>
+                                        <i className="bi bi-cart-check"></i>&thinsp;
+                                        <span>Оформити замовлення</span>
+                                    </SiteButton>
+                                ) : (activeVersion.stock === 0) ? (
+                                    <SiteButton buttonType="white" action={() => {}}>
+                                        <span>Передзамовлення</span>
+                                    </SiteButton>
+                                ) : (
+                                    <SiteButton action={buyActive}>
+                                        <i className="bi bi-cart-plus"></i>&thinsp;
+                                        <span>Купити</span>
+                                    </SiteButton>
+                                )}
                             </div>
 
                             {/* Перемикач версій з відображенням ТІЛЬКИ додатків (Addon) */}
@@ -197,6 +265,19 @@ export default function Product() {
                             {product.price + (product.discount ?? 0)}
                         </div>
                         <div className="product-new-price">{product.price}</div>
+                        <div className="product-buy-btn-wrapper mt-3">
+                            {isCurrentInCart ? (
+                                <SiteButton action={() => navigate("/cart?checkout=true")}>
+                                    <i className="bi bi-cart-check"></i>&thinsp;
+                                    <span>Оформити замовлення</span>
+                                </SiteButton>
+                            ) : (
+                                <SiteButton action={buyActive}>
+                                    <i className="bi bi-cart-plus"></i>&thinsp;
+                                    <span>Купити</span>
+                                </SiteButton>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}

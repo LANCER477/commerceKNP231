@@ -1,9 +1,10 @@
-﻿import { Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import type { HomePageSection } from "./types/section";
 import SubSectionCard from "./SubSectionCard";
 import "./ui/SectionCard.css";
+import { resolveImageUrl, getSmartFallbackImage } from "../../shared/utils/imageUtils";
 
-export default function SectionCard({section}: {section: HomePageSection}) {
+export default function SectionCard({ section }: { section: HomePageSection }) {
     const hasChildren = section.children && section.children.length > 0;
 
     if (hasChildren) {
@@ -32,6 +33,8 @@ export default function SectionCard({section}: {section: HomePageSection}) {
         );
     }
 
+    const initialSrc = resolveImageUrl(section.imageUrl, section.title);
+
     return (
         <div className="section-card section-card-main">
             <p className="section-card-title">{section.title}</p>
@@ -40,7 +43,14 @@ export default function SectionCard({section}: {section: HomePageSection}) {
                 to={"/section/" + section.slug}
             >
                 <div className="img-wrapper">
-                    <img src={section.imageUrl} alt={section.title} loading="lazy" />
+                    <img 
+                        src={initialSrc} 
+                        alt={section.title} 
+                        loading="lazy"
+                        onError={(e) => {
+                            e.currentTarget.src = getSmartFallbackImage(section.title);
+                        }} 
+                    />
                 </div>
                 <div className="main-card-footer">
                     <p className="bottom-title">{section.title}</p>
