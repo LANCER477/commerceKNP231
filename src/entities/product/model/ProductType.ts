@@ -10,6 +10,7 @@ export type ProductVersionType = {
     price: number;
     discount?: number | null;
     imageUrl?: string;
+    colorHex?: string;
     stock?: number;
     orderInPrice?: number;
 };

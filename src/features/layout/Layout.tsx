@@ -61,7 +61,7 @@ export default function Layout() {
                         </Link>
                     </li>
                     <li className="nav-item">
-                        <Link to="/cart" className="nav-link" title={["Кошик", ...(cart?.cartItems ?? []).map(item => (item.product?.title || "Товар") + ": " + (item.quantity || 1)) ].join('\n')} aria-label="Кошик">
+                        <Link to="/cart" className="nav-link" title={["Кошик", ...(cart?.cartItems ?? []).map(item => (item.product?.title || "Товар") + (item.productVersion?.titleAddon ? ` (${item.productVersion.titleAddon})` : "") + ": " + (item.quantity || 1)) ].join('\n')} aria-label="Кошик">
                             <Label title={"Кошик " + (cart?.cartItems ?? []).reduce((n, item) => n + (item.quantity || 1), 0)} type={LabelTypes.White} />
                         </Link>
                     </li>

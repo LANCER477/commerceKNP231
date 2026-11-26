@@ -221,6 +221,7 @@ export default class CartDao {
                 price: cart.price,
                 cartItems: (cart.cartItems || []).map(ci => ({
                     productId: ci.product?.id || ci.productId,
+                    productVersionId: ci.productVersion?.id || ci.productVersionId,
                     cnt: ci.quantity || 1,
                     price: ci.price
                 }))
@@ -344,11 +345,21 @@ export default class CartDao {
         };
     }
 
+    static matchesItem(ci: CartItem, productId: string, versionId?: string | null): boolean {
+        const ciProdId = ci.product?.id ?? ci.productId;
+        const ciVerId = ci.productVersion?.id ?? ci.productVersionId ?? null;
+        if (ciProdId !== productId) return false;
+        if (versionId) {
+            return ciVerId === versionId;
+        }
+        return !ciVerId;
+    }
+
     static calcPrices(cart: CartType) {
         let total = 0.0;
         if (Array.isArray(cart.cartItems)) {
             for (let ci of cart.cartItems) {
-                const unitPrice = ci.product?.price || (ci.quantity ? ci.price / ci.quantity : 0);
+                const unitPrice = ci.productVersion?.price || ci.product?.price || (ci.quantity ? ci.price / ci.quantity : 0);
                 ci.price = unitPrice * (ci.quantity || 1);
                 total += ci.price;
             }

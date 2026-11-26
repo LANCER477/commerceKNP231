@@ -1,5 +1,6 @@
-﻿import type { HomePageSection } from "../../../features/section_card/types/section";
+import type { HomePageSection } from "../../../features/section_card/types/section";
 import type { SectionType } from "../model/SectionType";
+import { OFFICIAL_GAMEPADS } from "../../product/api/ProductDao";
 
 export default class SectionDao {
     static cacheSections: Array<HomePageSection> | undefined;
@@ -122,7 +123,7 @@ export default class SectionDao {
                 })
                 .then(j => {
                     const section = j && j.data ? j.data : j;
-                    if (section && (section.products || section.children)) {
+                    if (section && ((section.products && section.products.length > 0) || (section.children && section.children.length > 0))) {
                         resolve(section);
                     } else {
                         SectionDao.getSectionMock(slug).then(resolve).catch(reject);
@@ -207,35 +208,7 @@ export default class SectionDao {
                         resolve({
                             title: "Джойстики",
                             slug: "gaming-joystick",
-                            products: [
-                                {
-                                    id: "joy-white",
-                                    title: "Геймпад бездротовий білий",
-                                    slug: "joystick-white",
-                                    price: 2499,
-                                    rating: 4,
-                                    discount: null,
-                                    imageUrl: "/img/gaming-acsfull.png.webp"
-                                },
-                                {
-                                    id: "joy-dualsense",
-                                    title: "Геймпад DualSense Red",
-                                    slug: "joystick-dualsense-red",
-                                    price: 2999,
-                                    rating: 5,
-                                    discount: 200,
-                                    imageUrl: "/img/gaming-acsfull.png.webp"
-                                },
-                                {
-                                    id: "joy-pink",
-                                    title: "Геймпад Pink Edition",
-                                    slug: "gamepad-pink",
-                                    price: 2799,
-                                    rating: 4,
-                                    discount: null,
-                                    imageUrl: "/img/pink (1)-1397x1397.jpeg.webp"
-                                }
-                            ]
+                            products: OFFICIAL_GAMEPADS
                         });
                         break;
                     case 'gaming-kb':

@@ -1,11 +1,11 @@
 import './ProductCard.css';
-import type { ProductType } from "../model/ProductType";
+import type { ProductType, ProductVersionType } from "../model/ProductType";
 import type CartType from '../../cart/model/CartType';
 import Label from '../../../features/label/Label';
 import LabelTypes from '../../../features/label/types/LabelTypes';
 import SiteButton from '../../../features/buttons/SiteButton';
 import { Link, useNavigate } from 'react-router-dom';
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { AppContext } from '../../../features/app_context/AppContext';
 import ButtonTypes from '../../../features/buttons/types/ButtonTypes';
 import { resolveImageUrl, getSmartFallbackImage } from '../../../shared/utils/imageUtils';
@@ -15,10 +15,28 @@ export default function ProductCard({ product }: { product: ProductType }) {
     const { cart, setCart, showToast } = useContext(AppContext);
     const navigate = useNavigate();
 
+    const versions = product.versions && product.versions.length > 0 ? product.versions : null;
+    const [selectedVersion, setSelectedVersion] = useState<ProductVersionType | null>(
+        versions ? versions[0] : null
+    );
+
+    const activeVersion = selectedVersion || (versions ? versions[0] : null);
+    const activePrice = activeVersion?.price ?? product.price ?? 0;
+    const activeDiscount = activeVersion?.discount ?? product.discount;
+    const activeStock = activeVersion?.stock ?? product.stock ?? 1;
+    const activeImage = activeVersion?.imageUrl || product.imageUrl;
+
+    const isInCart = Boolean(
+        (cart?.cartItems ?? []).find(ci =>
+            CartDao.matchesItem(ci, product.id, activeVersion?.id ?? null)
+        )
+    );
+
     const buyClick = () => {
         const currentItems = Array.isArray(cart?.cartItems) ? [...cart.cartItems] : [];
+        const versionId = activeVersion?.id ?? null;
         const existingIdx = currentItems.findIndex(i =>
-            (i.product?.id ?? i.productId) === product.id
+            CartDao.matchesItem(i, product.id, versionId)
         );
 
         if (existingIdx >= 0) {
@@ -27,14 +45,17 @@ export default function ProductCard({ product }: { product: ProductType }) {
             currentItems[existingIdx] = {
                 ...existing,
                 quantity: newQty,
-                price: newQty * (product.price || 0)
+                price: newQty * activePrice
             };
         } else {
             currentItems.push({
+                id: `${product.id}-${versionId || 'base'}-${Date.now()}`,
                 productId: product.id,
+                productVersionId: versionId ?? undefined,
                 product: product,
+                productVersion: activeVersion,
                 quantity: 1,
-                price: product.price || 0
+                price: activePrice
             });
         }
 
@@ -47,29 +68,30 @@ export default function ProductCard({ product }: { product: ProductType }) {
 
         setCart(newCart);
         CartDao.save(newCart);
-        showToast({ message: "Додано до кошику: " + product.title });
+        const colorLabel = activeVersion?.titleAddon ? ` (${activeVersion.titleAddon})` : "";
+        showToast({ message: `Додано до кошику: ${product.title}${colorLabel}` });
     };
 
-    const isInCart = Boolean(
-        (cart?.cartItems ?? []).find(ci => (ci.product?.id ?? ci.productId) === product.id)
-    );
+    const targetUrl = activeVersion?.slugAddon
+        ? `/product/${activeVersion.slugAddon}`
+        : `/product/${product.slug ?? product.id}`;
 
     return (
         <div className="product-card">
-            <Link to={"/product/" + (product.slug ?? product.id)}>
-                {product.discount && product.discount > 0 && (
+            <Link to={targetUrl}>
+                {activeDiscount && activeDiscount > 0 && (
                     <div className='product-card-discount'>
-                        <Label type={LabelTypes.Violet} title={product.discount + " ₴"} />
+                        <Label type={LabelTypes.Violet} title={activeDiscount + " ₴"} />
                     </div>
                 )}
 
                 <div className='product-card-imgs'>
                     <img
-                        src={resolveImageUrl(product.imageUrl, product.title)}
-                        alt={product.title}
+                        src={resolveImageUrl(activeImage, product.title, activeVersion?.titleAddon)}
+                        alt={product.title + (activeVersion?.titleAddon ? ` ${activeVersion.titleAddon}` : "")}
                         loading="lazy"
                         onError={(e) => {
-                            e.currentTarget.src = getSmartFallbackImage(product.title);
+                            e.currentTarget.src = getSmartFallbackImage(product.title, activeVersion?.titleAddon);
                         }}
                     />
                 </div>
@@ -84,13 +106,47 @@ export default function ProductCard({ product }: { product: ProductType }) {
                 <p className='two-line-ellipsis'>{product.title}</p>
             </Link>
 
+            {versions && (
+                <div className="product-card-colors">
+                    <div className="product-card-colors-label">
+                        Колір: <span>{activeVersion?.titleAddon || activeVersion?.title}</span>
+                    </div>
+                    <div className="product-card-swatches">
+                        {versions.map(ver => {
+                            const verInCart = Boolean(
+                                (cart?.cartItems ?? []).find(ci =>
+                                    CartDao.matchesItem(ci, product.id, ver.id)
+                                )
+                            );
+                            const isSelected = activeVersion?.id === ver.id;
+                            return (
+                                <button
+                                    key={ver.id}
+                                    type="button"
+                                    title={`${ver.titleAddon || ver.title}${verInCart ? " (у кошику)" : ""}`}
+                                    className={`color-swatch-btn ${isSelected ? "active" : ""} ${verInCart ? "in-cart" : ""}`}
+                                    style={{ backgroundColor: ver.colorHex || "#64748b" }}
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setSelectedVersion(ver);
+                                    }}
+                                >
+                                    {verInCart && <span className="swatch-check">✓</span>}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
             <div className='product-card-footer'>
                 {isInCart ? (
                     <SiteButton action={() => navigate("/cart?checkout=true")}>
                         <i className="bi bi-cart-check"></i>&thinsp;
                         <span>Оформити</span>
                     </SiteButton>
-                ) : (product.stock ?? 1) === 0 ? (
+                ) : activeStock === 0 ? (
                     <SiteButton buttonType={ButtonTypes.White}>
                         <span>Нема</span>
                     </SiteButton>
@@ -100,7 +156,7 @@ export default function ProductCard({ product }: { product: ProductType }) {
                         <span>Купити</span>
                     </SiteButton>
                 )}
-                <span>{(product.price || 0).toLocaleString("uk-UA")} грн</span>
+                <span>{activePrice.toLocaleString("uk-UA")} грн</span>
             </div>
         </div>
     );

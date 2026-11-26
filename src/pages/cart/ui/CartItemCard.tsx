@@ -16,24 +16,30 @@ export default function CartItemCard({ cartItem }: { cartItem: CartItem }) {
         imageUrl: "/img/Frame-8full.png.webp"
     };
 
-    const itemId = product.id || cartItem.productId || cartItem.id;
+    const itemProductId = product.id || cartItem.productId || cartItem.id || "unknown";
+    const itemVersionId = cartItem.productVersion?.id ?? cartItem.productVersionId ?? null;
     const quantity = cartItem.quantity || 1;
-    const unitPrice = product.price || (cartItem.price ? cartItem.price / quantity : 0);
+    const unitPrice = cartItem.productVersion?.price || product.price || (cartItem.price ? cartItem.price / quantity : 0);
     const totalPrice = typeof cartItem.price === 'number' && cartItem.price > 0
         ? cartItem.price
         : unitPrice * quantity;
 
     const formattedTotalPrice = totalPrice.toLocaleString("uk-UA").replace(/\u00a0/g, " ");
+    const maxStock = cartItem.productVersion?.stock ?? product.stock;
 
     const incClick = () => {
-        if (product.stock && product.stock <= quantity) {
+        if (maxStock && maxStock <= quantity) {
             return;
         }
         const items = [...(cart.cartItems || [])];
-        const item = items.find(ci => (ci.product?.id ?? ci.productId) === itemId);
-        if (item) {
-            item.quantity = (item.quantity || 1) + 1;
-            item.price = item.quantity * unitPrice;
+        const idx = items.findIndex(ci => CartDao.matchesItem(ci, itemProductId, itemVersionId));
+        if (idx >= 0) {
+            const nextQty = (items[idx].quantity || 1) + 1;
+            items[idx] = {
+                ...items[idx],
+                quantity: nextQty,
+                price: nextQty * unitPrice
+            };
             const newCart = { ...cart, cartItems: items };
             CartDao.calcPrices(newCart);
             setCart(newCart);
@@ -46,10 +52,14 @@ export default function CartItemCard({ cartItem }: { cartItem: CartItem }) {
             return;
         }
         const items = [...(cart.cartItems || [])];
-        const item = items.find(ci => (ci.product?.id ?? ci.productId) === itemId);
-        if (item) {
-            item.quantity = (item.quantity || 1) - 1;
-            item.price = item.quantity * unitPrice;
+        const idx = items.findIndex(ci => CartDao.matchesItem(ci, itemProductId, itemVersionId));
+        if (idx >= 0) {
+            const nextQty = (items[idx].quantity || 1) - 1;
+            items[idx] = {
+                ...items[idx],
+                quantity: nextQty,
+                price: nextQty * unitPrice
+            };
             const newCart = { ...cart, cartItems: items };
             CartDao.calcPrices(newCart);
             setCart(newCart);
@@ -58,14 +68,15 @@ export default function CartItemCard({ cartItem }: { cartItem: CartItem }) {
     };
 
     const removeClick = () => {
+        const versionLabel = cartItem.productVersion?.titleAddon ? ` (${cartItem.productVersion.titleAddon})` : "";
         showModal({
             title: "Незворотня дія",
-            message: `Після видалення відновити позицію "${product.title}" можна лише з прайсу. Підтверджуєте видалення?`,
+            message: `Після видалення відновити позицію "${product.title}${versionLabel}" можна лише з прайсу. Підтверджуєте видалення?`,
             buttons: [
                 {
                     title: "Так", callback: () => {
                         const remaining = (cart.cartItems || []).filter(ci =>
-                            (ci.product?.id ?? ci.productId) !== itemId
+                            !CartDao.matchesItem(ci, itemProductId, itemVersionId)
                         );
                         const newCart = {
                             ...cart,
@@ -81,7 +92,7 @@ export default function CartItemCard({ cartItem }: { cartItem: CartItem }) {
         });
     };
 
-    const imgSrc = resolveImageUrl(cartItem.productVersion?.imageUrl || product.imageUrl, product.title);
+    const imgSrc = resolveImageUrl(cartItem.productVersion?.imageUrl || product.imageUrl, product.title, cartItem.productVersion?.titleAddon);
 
     return (
         <div className="cart-active-item-card">
@@ -90,7 +101,7 @@ export default function CartItemCard({ cartItem }: { cartItem: CartItem }) {
                     src={imgSrc}
                     alt={product.title}
                     onError={(e) => {
-                        e.currentTarget.src = getSmartFallbackImage(product.title);
+                        e.currentTarget.src = getSmartFallbackImage(product.title, cartItem.productVersion?.titleAddon);
                     }}
                     className="cart-item-img"
                 />
@@ -104,7 +115,23 @@ export default function CartItemCard({ cartItem }: { cartItem: CartItem }) {
             <div className="cart-item-info-col">
                 <h3 className="cart-item-title">{product.title}</h3>
                 {cartItem.productVersion?.titleAddon && (
-                    <span className="cart-item-addon-tag">{cartItem.productVersion.titleAddon}</span>
+                    <span className="cart-item-addon-tag">
+                        {cartItem.productVersion.colorHex && (
+                            <span
+                                style={{
+                                    display: "inline-block",
+                                    width: 10,
+                                    height: 10,
+                                    borderRadius: "50%",
+                                    backgroundColor: cartItem.productVersion.colorHex,
+                                    border: "1px solid rgba(255,255,255,0.4)",
+                                    marginRight: 6,
+                                    verticalAlign: "middle"
+                                }}
+                            />
+                        )}
+                        {cartItem.productVersion.titleAddon}
+                    </span>
                 )}
                 <div className="cart-item-warranty">Гарантія 1 рік від {Math.round(totalPrice * 0.1).toLocaleString("uk-UA")} грн</div>
                 <div className="cart-item-warranty">Гарантія 2 роки від {Math.round(totalPrice * 0.15).toLocaleString("uk-UA")} грн</div>

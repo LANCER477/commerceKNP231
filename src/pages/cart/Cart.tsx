@@ -135,7 +135,7 @@ export default function Cart() {
                 ) : (
                     cartItems.map((cartItem, idx) => (
                         <CartItemCard
-                            key={cartItem.product?.id || cartItem.id || idx}
+                            key={`${cartItem.product?.id || cartItem.productId || 'p'}-${cartItem.productVersion?.id || cartItem.productVersionId || idx}`}
                             cartItem={cartItem}
                         />
                     ))

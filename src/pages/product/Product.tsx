@@ -7,8 +7,10 @@ import type ProductPageType from "../../entities/product/model/ProductPageType";
 import type { ProductVersionType } from "../../entities/product/model/ProductType";
 import ProductCard from "../../entities/product/ui/ProductCard";
 import SiteButton from "../../features/buttons/SiteButton";
+import ButtonTypes from "../../features/buttons/types/ButtonTypes";
 import CartDao from "../../entities/cart/api/CartDao";
 import type CartType from "../../entities/cart/model/CartType";
+import { resolveImageUrl, getSmartFallbackImage } from "../../shared/utils/imageUtils";
 
 export default function Product() {
     const { setBusy, isBusy, cart, setCart, showToast } = useContext(AppContext);
@@ -52,19 +54,22 @@ export default function Product() {
 
     const activeVersion = selectedVersion || (versions && versions.length > 0 ? versions[0] : null);
 
-    const activeId = activeVersion?.id || product.id;
-    const isCurrentInCart = Boolean(
-        (cart?.cartItems ?? []).find(ci => (ci.productVersion?.id || ci.product?.id || ci.productId) === activeId)
+    const isVersionInCart = (ver: ProductVersionType | null) => Boolean(
+        (cart?.cartItems ?? []).find(ci =>
+            CartDao.matchesItem(ci, product.id, ver?.id ?? null)
+        )
     );
 
-    const buyActive = () => {
-        const itemVersion = activeVersion || null;
+    const isCurrentInCart = isVersionInCart(activeVersion);
+
+    const buyVersion = (ver: ProductVersionType | null) => {
         const currentItems = Array.isArray(cart?.cartItems) ? [...cart.cartItems] : [];
-        const itemPrice = itemVersion?.price || product.price || 0;
-        const itemTitle = product.title + (itemVersion?.titleAddon ? ` (${itemVersion.titleAddon})` : "");
+        const versionId = ver?.id ?? null;
+        const itemPrice = ver?.price || product.price || 0;
+        const itemTitle = product.title + (ver?.titleAddon ? ` (${ver.titleAddon})` : "");
 
         const existingIdx = currentItems.findIndex(i =>
-            (i.productVersion?.id || i.product?.id || i.productId) === activeId
+            CartDao.matchesItem(i, product.id, versionId)
         );
 
         if (existingIdx >= 0) {
@@ -77,10 +82,11 @@ export default function Product() {
             };
         } else {
             currentItems.push({
+                id: `${product.id}-${versionId || 'base'}-${Date.now()}`,
                 productId: product.id,
-                productVersionId: itemVersion?.id,
+                productVersionId: versionId ?? undefined,
                 product: product,
-                productVersion: itemVersion,
+                productVersion: ver,
                 quantity: 1,
                 price: itemPrice
             });
@@ -97,6 +103,8 @@ export default function Product() {
         CartDao.save(newCart);
         showToast({ message: "Додано до кошику: " + itemTitle });
     };
+
+    const buyActive = () => buyVersion(activeVersion);
 
     return (
         <div className="product-page-container">
@@ -117,8 +125,11 @@ export default function Product() {
                         <div className="col col-5 product-image-col">
                             <img
                                 className="w-100 product-hero-img"
-                                src={activeVersion.imageUrl || product.imageUrl}
+                                src={resolveImageUrl(activeVersion.imageUrl || product.imageUrl, product.title, activeVersion.titleAddon)}
                                 alt={activeVersion.titleAddon || activeVersion.title || product.title}
+                                onError={(e) => {
+                                    e.currentTarget.src = getSmartFallbackImage(product.title, activeVersion.titleAddon);
+                                }}
                             />
                         </div>
                         <div className="col col-7 product-info">
@@ -163,7 +174,7 @@ export default function Product() {
                                         <span>Оформити замовлення</span>
                                     </SiteButton>
                                 ) : (activeVersion.stock === 0) ? (
-                                    <SiteButton buttonType="white" action={() => {}}>
+                                    <SiteButton buttonType={ButtonTypes.White} action={() => {}}>
                                         <span>Передзамовлення</span>
                                     </SiteButton>
                                 ) : (
@@ -188,6 +199,20 @@ export default function Product() {
                                             onClick={() => setSelectedVersion(ver)}
                                         >
                                             <span className="addon-chip-title">
+                                                {ver.colorHex && (
+                                                    <span
+                                                        style={{
+                                                            display: "inline-block",
+                                                            width: 12,
+                                                            height: 12,
+                                                            borderRadius: "50%",
+                                                            backgroundColor: ver.colorHex,
+                                                            border: "1px solid rgba(255,255,255,0.45)",
+                                                            marginRight: 7,
+                                                            verticalAlign: "middle"
+                                                        }}
+                                                    />
+                                                )}
                                                 {ver.titleAddon || ver.title}
                                             </span>
                                             <span className="addon-chip-price">
@@ -204,42 +229,69 @@ export default function Product() {
                     <div className="product-versions-detail-block">
                         <h3 className="versions-detail-heading">Всі доступні версії товару:</h3>
                         <div className="versions-cards-grid">
-                            {versions!.map((ver) => (
-                                <div
-                                    key={ver.id}
-                                    className={`version-summary-card ${ver.id === activeVersion.id ? "active" : ""}`}
-                                    onClick={() => setSelectedVersion(ver)}
-                                >
-                                    {ver.imageUrl && (
-                                        <img
-                                            src={ver.imageUrl}
-                                            alt={ver.titleAddon || ver.title}
-                                            className="version-summary-img"
-                                        />
-                                    )}
-                                    <div className="version-summary-info">
-                                        <div className="version-summary-addon">
-                                            {ver.titleAddon || ver.title}
-                                        </div>
-                                        <div className="version-summary-price">
-                                            {ver.price} ₴
-                                        </div>
-                                        <div className={`version-summary-stock ${ver.stock === 0 ? "out" : (ver.stock && ver.stock < 5 ? "low" : "in")}`}>
-                                            {ver.stock === 0
-                                                ? "Передзамовлення"
-                                                : ver.stock && ver.stock < 5
-                                                ? "Залишилось мало"
-                                                : "У наявності"}
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className="version-summary-select-btn"
+                            {versions!.map((ver) => {
+                                const verInCart = isVersionInCart(ver);
+                                return (
+                                    <div
+                                        key={ver.id}
+                                        className={`version-summary-card ${ver.id === activeVersion.id ? "active" : ""}`}
+                                        onClick={() => setSelectedVersion(ver)}
                                     >
-                                        {ver.id === activeVersion.id ? "Обрано" : "Вибрати"}
-                                    </button>
-                                </div>
-                            ))}
+                                        {ver.imageUrl && (
+                                            <img
+                                                src={resolveImageUrl(ver.imageUrl, product.title, ver.titleAddon)}
+                                                alt={ver.titleAddon || ver.title}
+                                                className="version-summary-img"
+                                                onError={(e) => {
+                                                    e.currentTarget.src = getSmartFallbackImage(product.title, ver.titleAddon);
+                                                }}
+                                            />
+                                        )}
+                                        <div className="version-summary-info">
+                                            <div className="version-summary-addon">
+                                                {ver.colorHex && (
+                                                    <span
+                                                        style={{
+                                                            display: "inline-block",
+                                                            width: 11,
+                                                            height: 11,
+                                                            borderRadius: "50%",
+                                                            backgroundColor: ver.colorHex,
+                                                            border: "1px solid rgba(255,255,255,0.45)",
+                                                            marginRight: 6,
+                                                            verticalAlign: "middle"
+                                                        }}
+                                                    />
+                                                )}
+                                                {ver.titleAddon || ver.title}
+                                            </div>
+                                            <div className="version-summary-price">
+                                                {ver.price} ₴
+                                            </div>
+                                            <div className={`version-summary-stock ${ver.stock === 0 ? "out" : (ver.stock && ver.stock < 5 ? "low" : "in")}`}>
+                                                {ver.stock === 0
+                                                    ? "Передзамовлення"
+                                                    : ver.stock && ver.stock < 5
+                                                    ? "Залишилось мало"
+                                                    : "У наявності"}
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="version-summary-select-btn"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setSelectedVersion(ver);
+                                                if (ver.stock !== 0) {
+                                                    buyVersion(ver);
+                                                }
+                                            }}
+                                        >
+                                            {verInCart ? "У кошику (+1)" : "Купити"}
+                                        </button>
+                                    </div>
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
