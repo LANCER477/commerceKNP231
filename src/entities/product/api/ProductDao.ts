@@ -87,7 +87,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
         price: 2999,
         discount: null,
         rating: 5,
-        imageUrl: "/img/gamepads/dualsense-white.svg",
+        imageUrl: "/img/gamepads/dualsense-white.jpg",
         stock: 20,
         versions: [
             {
@@ -99,7 +99,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#f8fafc",
                 price: 2999,
                 stock: 15,
-                imageUrl: "/img/gamepads/dualsense-white.svg"
+                imageUrl: "/img/gamepads/dualsense-white.jpg"
             },
             {
                 id: "ds-midnight-black",
@@ -110,7 +110,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#18181b",
                 price: 2999,
                 stock: 12,
-                imageUrl: "/img/gamepads/dualsense-black.svg"
+                imageUrl: "/img/gamepads/dualsense-black.jpg"
             },
             {
                 id: "ds-cosmic-red",
@@ -121,7 +121,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#be123c",
                 price: 3199,
                 stock: 10,
-                imageUrl: "/img/gamepads/dualsense-red.svg"
+                imageUrl: "/img/gamepads/dualsense-red.jpg"
             },
             {
                 id: "ds-starlight-blue",
@@ -132,7 +132,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#0ea5e9",
                 price: 3199,
                 stock: 8,
-                imageUrl: "/img/gamepads/dualsense-blue.svg"
+                imageUrl: "/img/gamepads/dualsense-blue.jpg"
             },
             {
                 id: "ds-galactic-purple",
@@ -143,7 +143,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#7e22ce",
                 price: 3199,
                 stock: 9,
-                imageUrl: "/img/gamepads/dualsense-purple.svg"
+                imageUrl: "/img/gamepads/dualsense-purple.jpg"
             },
             {
                 id: "ds-nova-pink",
@@ -154,7 +154,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#ec4899",
                 price: 3199,
                 stock: 7,
-                imageUrl: "/img/gamepads/dualsense-pink.svg"
+                imageUrl: "/img/gamepads/dualsense-pink.jpg"
             },
             {
                 id: "ds-sterling-silver",
@@ -165,7 +165,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#cbd5e1",
                 price: 3399,
                 stock: 5,
-                imageUrl: "/img/gamepads/dualsense-silver.svg"
+                imageUrl: "/img/gaming-acsfull.png.webp"
             }
         ]
     },
@@ -177,7 +177,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
         price: 2499,
         discount: null,
         rating: 5,
-        imageUrl: "/img/gamepads/xbox-white.svg",
+        imageUrl: "/img/gamepads/xbox-white.jpg",
         stock: 25,
         versions: [
             {
@@ -189,7 +189,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#f8fafc",
                 price: 2499,
                 stock: 18,
-                imageUrl: "/img/gamepads/xbox-white.svg"
+                imageUrl: "/img/gamepads/xbox-white.jpg"
             },
             {
                 id: "xb-carbon-black",
@@ -200,7 +200,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#18181b",
                 price: 2499,
                 stock: 20,
-                imageUrl: "/img/gamepads/xbox-black.svg"
+                imageUrl: "/img/gamepads/xbox-black.jpg"
             },
             {
                 id: "xb-shock-blue",
@@ -211,7 +211,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#0284c7",
                 price: 2699,
                 stock: 11,
-                imageUrl: "/img/gamepads/xbox-blue.svg"
+                imageUrl: "/img/gamepads/xbox-blue.jpg"
             },
             {
                 id: "xb-pulse-red",
@@ -222,7 +222,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#dc2626",
                 price: 2699,
                 stock: 9,
-                imageUrl: "/img/gamepads/xbox-red.svg"
+                imageUrl: "/img/gamepads/xbox-red.jpg"
             },
             {
                 id: "xb-velocity-green",
@@ -233,7 +233,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#84cc16",
                 price: 2799,
                 stock: 10,
-                imageUrl: "/img/gamepads/xbox-green.svg"
+                imageUrl: "/img/gamepads/xbox-green.jpg"
             },
             {
                 id: "xb-astral-purple",
@@ -244,7 +244,7 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#7c3aed",
                 price: 2799,
                 stock: 6,
-                imageUrl: "/img/gamepads/xbox-purple.svg"
+                imageUrl: "/img/gamepads/xbox-purple.jpg"
             },
             {
                 id: "xb-deep-pink",
@@ -255,7 +255,31 @@ export const OFFICIAL_GAMEPADS: Array<ProductType> = [
                 colorHex: "#db2777",
                 price: 2799,
                 stock: 8,
-                imageUrl: "/img/gamepads/xbox-pink.svg"
+                imageUrl: "/img/gamepads/xbox-pink.jpg"
+            }
+        ]
+    },
+    {
+        id: "xbox-elite-series-2",
+        title: "Геймпад Microsoft Xbox Elite Series 2",
+        description: "Професійний бездротовий геймпад із регульованими стіками та пелюстками",
+        slug: "xbox-elite-series-2",
+        price: 5999,
+        discount: 500,
+        rating: 5,
+        imageUrl: "/img/gamepads/xbox-black.jpg",
+        stock: 7,
+        versions: [
+            {
+                id: "xb-elite-black",
+                productId: "xbox-elite-series-2",
+                titleAddon: "Black",
+                descriptionAddon: "Єдина базова версія Xbox Elite Series 2 Black",
+                slugAddon: "xbox-elite-black",
+                colorHex: "#18181b",
+                price: 5999,
+                stock: 7,
+                imageUrl: "/img/gamepads/xbox-black.jpg"
             }
         ]
     }

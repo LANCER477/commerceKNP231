@@ -16,6 +16,8 @@ export default function ProductCard({ product }: { product: ProductType }) {
     const navigate = useNavigate();
 
     const versions = product.versions && product.versions.length > 0 ? product.versions : null;
+    const versionsCount = versions ? versions.length : 1;
+    const hasMultipleVersions = versionsCount > 1;
     const [selectedVersion, setSelectedVersion] = useState<ProductVersionType | null>(
         versions ? versions[0] : null
     );
@@ -106,7 +108,7 @@ export default function ProductCard({ product }: { product: ProductType }) {
                 <p className='two-line-ellipsis'>{product.title}</p>
             </Link>
 
-            {versions && (
+            {hasMultipleVersions && versions && (
                 <div className="product-card-colors">
                     <div className="product-card-colors-label">
                         Колір: <span>{activeVersion?.titleAddon || activeVersion?.title}</span>
@@ -141,7 +143,15 @@ export default function ProductCard({ product }: { product: ProductType }) {
             )}
 
             <div className='product-card-footer'>
-                {isInCart ? (
+                {hasMultipleVersions ? (
+                    <Link
+                        to={`/product/${product.slug ?? product.id}`}
+                        className="product-card-versions-count"
+                    >
+                        <i className="bi bi-layers"></i>&thinsp;
+                        <span>{versionsCount} {"версі".ending(versionsCount, "й", "я", "ї")}</span>
+                    </Link>
+                ) : isInCart ? (
                     <SiteButton action={() => navigate("/cart?checkout=true")}>
                         <i className="bi bi-cart-check"></i>&thinsp;
                         <span>Оформити</span>
@@ -153,7 +163,7 @@ export default function ProductCard({ product }: { product: ProductType }) {
                 ) : (
                     <SiteButton action={buyClick}>
                         <i className="bi bi-cart"></i>&thinsp;
-                        <span>Купити</span>
+                        <span>Придбати</span>
                     </SiteButton>
                 )}
                 <span>{activePrice.toLocaleString("uk-UA")} грн</span>
