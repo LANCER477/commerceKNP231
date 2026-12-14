@@ -156,7 +156,7 @@ export default function Cart() {
 }
 
 function CartId({ id }: { id: string }) {
-    const { user, showToast } = useContext(AppContext);
+    const { showToast } = useContext(AppContext);
     const [order, setOrder] = useState<CartType | null | undefined>(undefined);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -179,7 +179,7 @@ function CartId({ id }: { id: string }) {
         return () => {
             isMounted = false;
         };
-    }, [id, user, showToast]);
+    }, [id]);
 
     if (order === undefined) {
         return (
