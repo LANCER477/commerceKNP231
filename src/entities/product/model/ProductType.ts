@@ -13,6 +13,7 @@ export type ProductVersionType = {
     colorHex?: string;
     stock?: number;
     orderInPrice?: number;
+    product?: ProductType;
 };
 
 export type ProductType = {

@@ -5,7 +5,7 @@ import CartItemCard from './ui/CartItemCard';
 import OrderItemCard from './ui/OrderItemCard';
 import SiteButton from '../../features/buttons/SiteButton';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import CartDao from '../../entities/cart/api/CartDao';
+import CartDao, { RestApiError } from '../../entities/cart/api/CartDao';
 import type CartType from '../../entities/cart/model/CartType';
 
 export default function Cart() {
@@ -74,17 +74,21 @@ export default function Cart() {
                 CartDao.save(emptyCart);
             })
             .catch(err => {
-                if (typeof err === 'number' && err === 401) {
+                if ((err instanceof RestApiError && err.code === 401) || (typeof err === 'number' && err === 401)) {
                     setUser(null);
                     showModal({
-                        title: "Кошик",
-                        message: "Авторизована сесія добігла кінця",
+                        title: "Кошик (401)",
+                        message: err instanceof RestApiError ? err.getUserMessage() : "Авторизована сесія добігла кінця",
                         buttons: [
                             { title: "Увійти", callback: () => navigate('/auth') },
                         ]
                     });
-                }
-                else {
+                } else if (err instanceof RestApiError) {
+                    showModal({
+                        title: `Помилка оформлення (${err.code})`,
+                        message: err.getUserMessage(),
+                    });
+                } else {
                     showModal({
                         title: "Кошик",
                         message: "Виникла помилка при оформленні замовлення.",
@@ -152,22 +156,30 @@ export default function Cart() {
 }
 
 function CartId({ id }: { id: string }) {
-    const { user } = useContext(AppContext);
+    const { user, showToast } = useContext(AppContext);
     const [order, setOrder] = useState<CartType | null | undefined>(undefined);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
     useEffect(() => {
         let isMounted = true;
+        setErrorMsg(null);
         CartDao.loadOrderDetails(id)
             .then(data => {
                 if (isMounted) setOrder(data);
             })
-            .catch(() => {
-                if (isMounted) setOrder(null);
+            .catch(err => {
+                if (!isMounted) return;
+                const msg = err instanceof RestApiError
+                    ? err.getUserMessage()
+                    : "Не вдалося завантажити деталі замовлення";
+                setErrorMsg(msg);
+                setOrder(null);
+                showToast?.({ message: msg, timeout: 4000 });
             });
         return () => {
             isMounted = false;
         };
-    }, [id, user]);
+    }, [id, user, showToast]);
 
     if (order === undefined) {
         return (
@@ -183,7 +195,7 @@ function CartId({ id }: { id: string }) {
             <div className="order-details-container order-empty-state">
                 <i className="bi bi-exclamation-circle text-warning fs-1"></i>
                 <h2>Замовлення не знайдено</h2>
-                <p>Можливо, воно було видалене або посилання некоректне.</p>
+                <p>{errorMsg || "Можливо, воно було видалене або посилання некоректне."}</p>
                 <Link to="/auth" className="btn btn-outline-light mt-3">
                     <i className="bi bi-arrow-left me-2"></i>Повернутися до кабінету
                 </Link>

@@ -1,99 +1,226 @@
 import BaseDao from "../../config/BaseDao";
+import GlobalState from "../../../features/global_state/GlobalState";
 import type CartType from "../model/CartType";
 import type CartItem from "../model/CartItem";
+
+export interface RestStatusType {
+    isOk: boolean;
+    code: number;
+    message: string;
+}
+
+export interface RestResponseType<T = unknown> {
+    status?: RestStatusType;
+    meta?: {
+        serviceName?: string;
+        dataType?: string;
+        serverTime?: number;
+        cacheTime?: number;
+        manipulations?: string[];
+        links?: Record<string, string>;
+        parameters?: Record<string, unknown> | null;
+        pagination?: unknown;
+    };
+    data?: T;
+}
+
+export class RestApiError extends Error {
+    code: number;
+    statusMessage: string;
+    detail?: string;
+    restResponse?: RestResponseType;
+
+    constructor(code: number, statusMessage: string, detail?: string, restResponse?: RestResponseType) {
+        const fullMessage = detail ? `${statusMessage}: ${detail}` : statusMessage;
+        super(fullMessage);
+        this.name = "RestApiError";
+        this.code = code;
+        this.statusMessage = statusMessage;
+        this.detail = detail;
+        this.restResponse = restResponse;
+    }
+
+    getUserMessage(): string {
+        return this.detail
+            ? `[${this.code}] ${this.statusMessage} — ${this.detail}`
+            : `[${this.code}] ${this.statusMessage}`;
+    }
+}
 
 export default class CartDao {
     static #cartKey = "cart-231";
     static #historyKey = "cart-history-231";
     static #cartDefault: CartType = { cartItems: [], price: 0 };
+    static #apiBaseUrl = "http://localhost:8080/java231web/cart";
 
-    static loadOrderDetails(id: string): Promise<CartType> {
-        return new Promise((resolve) => {
-            const token = window.localStorage.getItem("user-231")
-                ? (JSON.parse(window.localStorage.getItem("user-231")!).token || "")
-                : "";
-            const headers: HeadersInit = token ? { 'Authorization': 'Bearer ' + token } : {};
+    static #getAuthToken(): string | null {
+        if (GlobalState.token) {
+            return GlobalState.token;
+        }
+        try {
+            const raw = window.localStorage.getItem("user-231");
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed?.token) return parsed.token;
+            }
+        } catch {
+            // ignore storage parse error
+        }
+        return null;
+    }
 
-            // 1. Спробувати Java-сервлет (http://localhost:8080/java231web/cart/id/{id} або /cart/{id})
-            fetch(`http://localhost:8080/java231web/cart/id/${id}`, { headers })
-                .then(r => {
-                    if (r.ok) return r.json();
-                    return fetch(`http://localhost:8080/java231web/cart/${id}`, { headers }).then(r2 => {
-                        if (r2.ok) return r2.json();
-                        throw new Error("HTTP " + r2.status);
-                    });
-                })
-                .then(j => {
-                    const cart = j?.data || j;
-                    if (cart && Array.isArray(cart.cartItems)) {
-                        resolve(CartDao.sanitizeCart(cart));
-                        return;
-                    }
-                    throw new Error("Invalid cart structure");
-                })
-                .catch(() => {
-                    // 2. Спробувати C# BaseDao
-                    BaseDao.request(`api://cart/${id}`)
-                        .then(r => {
-                            if (r.ok) return r.json();
-                            throw new Error("C# HTTP " + r.status);
-                        })
-                        .then(j => {
-                            if (j?.data) {
-                                resolve(CartDao.sanitizeCart(j.data));
-                            } else {
-                                resolve(CartDao.getMockOrderDetails(id));
-                            }
-                        })
-                        .catch(() => {
-                            // 3. Fallback mock order
-                            resolve(CartDao.getMockOrderDetails(id));
-                        });
-                });
+    /**
+     * Єдиний приватний метод обміну даними CartDao з бекендом.
+     * Парсить RestResponse та перетворює помилки статусу у RestApiError.
+     */
+    static async #requestApi<T>(endpoint: string = "", init?: RequestInit): Promise<T> {
+        const url = endpoint.startsWith("http://") || endpoint.startsWith("https://")
+            ? endpoint
+            : `${CartDao.#apiBaseUrl}${endpoint}`;
+
+        const headers = new Headers(init?.headers);
+        const token = CartDao.#getAuthToken();
+        if (token && !headers.has("authorization")) {
+            headers.set("Authorization", "Bearer " + token);
+        }
+
+        const response = await BaseDao.request(url, {
+            ...init,
+            headers
+        });
+
+        let restResponse: RestResponseType<T> | null = null;
+        try {
+            restResponse = (await response.json()) as RestResponseType<T>;
+        } catch {
+            // відповідь не є валідним JSON
+        }
+
+        const restStatus = restResponse?.status;
+        const isRestError =
+            !response.ok ||
+            (restStatus != null && (!restStatus.isOk || restStatus.code >= 400));
+
+        if (isRestError) {
+            const code = restStatus?.code ?? response.status;
+            const statusMessage = restStatus?.message || response.statusText || "Помилка запиту";
+            const detail = typeof restResponse?.data === "string" && restResponse.data.trim().length > 0
+                ? restResponse.data
+                : undefined;
+
+            throw new RestApiError(code, statusMessage, detail, restResponse ?? undefined);
+        }
+
+        if (restResponse && "data" in restResponse) {
+            return restResponse.data as T;
+        }
+
+        return restResponse as unknown as T;
+    }
+
+    static async loadActiveCart(): Promise<CartType> {
+        const data = await CartDao.#requestApi<CartType>("");
+        return CartDao.sanitizeCart(data);
+    }
+
+    static async loadOrderDetails(id: string): Promise<CartType> {
+        try {
+            const data = await CartDao.#requestApi<CartType>(`/id/${encodeURIComponent(id)}`);
+            if (data && Array.isArray(data.cartItems)) {
+                return CartDao.sanitizeCart(data);
+            }
+            throw new RestApiError(404, "Not Found", "Замовлення не знайдено");
+        } catch (err) {
+            if (err instanceof RestApiError) {
+                // Якщо це локально збережене демо-замовлення (order-...) — дозволяємо перегляд із локальної історії
+                const localFound = CartDao.getSavedOrMockHistory().find(h => h.id === id);
+                if (localFound) {
+                    return localFound;
+                }
+                throw err;
+            }
+            // Мережева помилка (бекенд вимкнений) — fallback на локальну історію
+            return CartDao.getMockOrderDetails(id);
+        }
+    }
+
+    static async loadHistory(): Promise<Array<CartType>> {
+        try {
+            const data = await CartDao.#requestApi<Array<CartType>>("/history");
+            if (Array.isArray(data)) {
+                return data.map(CartDao.sanitizeCart);
+            }
+            return [];
+        } catch (err) {
+            if (err instanceof RestApiError) {
+                throw err;
+            }
+            // Мережева помилка (бекенд вимкнений) — fallback на локальну історію
+            return CartDao.getSavedOrMockHistory();
+        }
+    }
+
+    static async repeatOrder(id: string): Promise<CartType> {
+        const data = await CartDao.#requestApi<CartType>(`/repeat/${encodeURIComponent(id)}`);
+        const sanitized = CartDao.sanitizeCart(data);
+        CartDao.save(sanitized);
+        return sanitized;
+    }
+
+    static async addItem(productVersionId: string): Promise<unknown> {
+        return CartDao.#requestApi("", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pvid: productVersionId })
         });
     }
 
-    static loadHistory(): Promise<Array<CartType>> {
-        return new Promise((resolve) => {
-            const token = window.localStorage.getItem("user-231")
-                ? (JSON.parse(window.localStorage.getItem("user-231")!).token || "")
-                : "";
-            const headers: HeadersInit = token ? { 'Authorization': 'Bearer ' + token } : {};
-
-            // 1. Спробувати Java-сервлет історії
-            fetch(`http://localhost:8080/java231web/cart/history`, { headers })
-                .then(r => {
-                    if (r.ok) return r.json();
-                    throw new Error("HTTP " + r.status);
-                })
-                .then(j => {
-                    const data = j?.data || (Array.isArray(j) ? j : null);
-                    if (data && data.length > 0) {
-                        resolve(data.map(CartDao.sanitizeCart));
-                        return;
-                    }
-                    throw new Error("Empty history");
-                })
-                .catch(() => {
-                    // 2. Спробувати C# BaseDao
-                    BaseDao.request("api://cart/")
-                        .then(r => {
-                            if (r.ok) return r.json();
-                            throw new Error("C# HTTP " + r.status);
-                        })
-                        .then(j => {
-                            const data = j?.data || (Array.isArray(j) ? j : null);
-                            if (data && data.length > 0) {
-                                resolve(data.map(CartDao.sanitizeCart));
-                            } else {
-                                resolve(CartDao.getSavedOrMockHistory());
-                            }
-                        })
-                        .catch(() => {
-                            resolve(CartDao.getSavedOrMockHistory());
-                        });
-                });
+    static async updateItemQuantity(cartItemId: string, delta: number): Promise<unknown> {
+        return CartDao.#requestApi("", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ciid: cartItemId, delta })
         });
+    }
+
+    static async removeItem(cartItemId: string): Promise<unknown> {
+        return CartDao.#requestApi(`?ciid=${encodeURIComponent(cartItemId)}`, {
+            method: "DELETE"
+        });
+    }
+
+    static async order(cart: CartType): Promise<{ isOk: boolean; data: CartType }> {
+        const saveLocalOrder = (backendCart?: CartType | null): { isOk: boolean; data: CartType } => {
+            const newOrder: CartType = {
+                id: backendCart?.id || ("order-" + Date.now().toString(36)),
+                createDt: backendCart?.createDt || new Date().toISOString(),
+                orderDt: backendCart?.orderDt || new Date().toISOString(),
+                price: cart.price,
+                cartItems: [...(cart.cartItems || [])]
+            };
+            try {
+                const currentHist = CartDao.getSavedOrMockHistory();
+                const updatedHist = [newOrder, ...currentHist];
+                window.localStorage.setItem(CartDao.#historyKey, JSON.stringify(updatedHist));
+            } catch {
+                // ignore storage write error
+            }
+            return { isOk: true, data: newOrder };
+        };
+
+        try {
+            const backendOrder = await CartDao.#requestApi<CartType>("/checkout", {
+                method: "DELETE"
+            });
+            return saveLocalOrder(backendOrder);
+        } catch (err) {
+            if (err instanceof RestApiError) {
+                // Прокидаємо реальні помилки RestResponse (401, 403, 404, 422, 500) у UI
+                throw err;
+            }
+            // Мережева помилка (бекенд не запущений) — локальне збереження замовлення
+            return saveLocalOrder(null);
+        }
     }
 
     static getSavedOrMockHistory(): Array<CartType> {
@@ -105,7 +232,9 @@ export default class CartDao {
                     return parsed.map(CartDao.sanitizeCart);
                 }
             }
-        } catch {}
+        } catch {
+            // ignore parse error
+        }
         return CartDao.getMockHistory();
     }
 
@@ -211,77 +340,6 @@ export default class CartDao {
         ];
     }
 
-    static order(cart: CartType): Promise<any> {
-        return new Promise((resolve) => {
-            const token = window.localStorage.getItem("user-231")
-                ? (JSON.parse(window.localStorage.getItem("user-231")!).token || "")
-                : "";
-
-            const payload = {
-                price: cart.price,
-                cartItems: (cart.cartItems || []).map(ci => ({
-                    productId: ci.product?.id || ci.productId,
-                    productVersionId: ci.productVersion?.id || ci.productVersionId,
-                    cnt: ci.quantity || 1,
-                    price: ci.price
-                }))
-            };
-
-            const completeLocalOrder = () => {
-                const newOrder: CartType = {
-                    id: "order-" + Date.now().toString(36),
-                    createDt: new Date().toISOString(),
-                    orderDt: new Date().toISOString(),
-                    price: cart.price,
-                    cartItems: [...(cart.cartItems || [])]
-                };
-                try {
-                    const currentHist = CartDao.getSavedOrMockHistory();
-                    const updatedHist = [newOrder, ...currentHist];
-                    window.localStorage.setItem(CartDao.#historyKey, JSON.stringify(updatedHist));
-                } catch {}
-                resolve({ isOk: true, data: newOrder });
-            };
-
-            // 1. Спробувати Java-сервлет checkout
-            if (token) {
-                fetch("http://localhost:8080/java231web/cart?checkout=true", {
-                    method: "DELETE",
-                    headers: { 'Authorization': 'Bearer ' + token }
-                })
-                .then(r => r.ok ? r.json() : null)
-                .then(j => {
-                    if (j && j.status?.isOk) {
-                        completeLocalOrder();
-                        return;
-                    }
-                    throw new Error("Java order failed");
-                })
-                .catch(() => {
-                    // 2. Спробувати C#
-                    BaseDao.request("api://cart/", {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    })
-                    .then(r => r.ok ? r.json() : null)
-                    .then(j => {
-                        if (j) {
-                            completeLocalOrder();
-                        } else {
-                            completeLocalOrder();
-                        }
-                    })
-                    .catch(() => {
-                        completeLocalOrder();
-                    });
-                });
-            } else {
-                completeLocalOrder();
-            }
-        });
-    }
-
     static save(cart: CartType) {
         try {
             window.localStorage.setItem(CartDao.#cartKey, JSON.stringify(CartDao.sanitizeCart(cart)));
@@ -295,7 +353,7 @@ export default class CartDao {
         if (data) {
             try {
                 const parsed = JSON.parse(data);
-                if (parsed && typeof parsed === 'object') {
+                if (parsed && typeof parsed === "object") {
                     return CartDao.sanitizeCart(parsed);
                 }
             } catch (err) {
@@ -306,7 +364,7 @@ export default class CartDao {
     }
 
     static sanitizeCart(cart: any): CartType {
-        if (!cart || typeof cart !== 'object') {
+        if (!cart || typeof cart !== "object") {
             return { cartItems: [], price: 0 };
         }
         const rawItems = Array.isArray(cart.cartItems)
@@ -321,12 +379,12 @@ export default class CartDao {
             const product = it.product || it.productVersion?.product || {
                 id: it.productId || it.id || "item-" + Math.random().toString(36).substring(2, 7),
                 title: it.title || "Товар",
-                price: typeof it.price === 'number' ? it.price : 0,
+                price: typeof it.price === "number" ? it.price : 0,
                 imageUrl: it.imageUrl || "/img/Frame-8full.png.webp"
             };
 
-            const quantity = typeof it.quantity === 'number' && it.quantity > 0 ? it.quantity : (it.cnt || 1);
-            const price = typeof it.price === 'number' ? it.price : (product.price || 0) * quantity;
+            const quantity = typeof it.quantity === "number" && it.quantity > 0 ? it.quantity : (it.cnt || 1);
+            const price = typeof it.price === "number" ? it.price : (product.price || 0) * quantity;
             calcPrice += price;
 
             validItems.push({
@@ -341,7 +399,7 @@ export default class CartDao {
         return {
             ...cart,
             cartItems: validItems,
-            price: typeof cart.price === 'number' && cart.price > 0 ? cart.price : calcPrice
+            price: typeof cart.price === "number" && cart.price > 0 ? cart.price : calcPrice
         };
     }
 

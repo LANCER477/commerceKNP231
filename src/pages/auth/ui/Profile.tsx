@@ -3,7 +3,7 @@ import { AppContext } from "../../../features/app_context/AppContext";
 import SiteButton from "../../../features/buttons/SiteButton";
 import ButtonTypes from "../../../features/buttons/types/ButtonTypes";
 import type CartType from "../../../entities/cart/model/CartType";
-import CartDao from "../../../entities/cart/api/CartDao";
+import CartDao, { RestApiError } from "../../../entities/cart/api/CartDao";
 import { Link } from "react-router-dom";
 import BaseDao from "../../../entities/config/BaseDao";
 import "./Profile.css";
@@ -11,13 +11,24 @@ import "./Profile.css";
 export default function Profile() {
     const { user, setUser, showToast } = useContext(AppContext);
     const [history, setHistory] = useState<Array<CartType>>([]);
+    const [historyError, setHistoryError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!user) {
             setHistory([]);
+            setHistoryError(null);
         }
         else {
-            CartDao.loadHistory().then(setHistory);
+            setHistoryError(null);
+            CartDao.loadHistory()
+                .then(setHistory)
+                .catch(err => {
+                    const msg = err instanceof RestApiError
+                        ? err.getUserMessage()
+                        : "Помилка завантаження історії замовлень";
+                    setHistoryError(msg);
+                    showToast({ message: msg, timeout: 4000 });
+                });
         }
     }, [user]);
 
@@ -144,6 +155,11 @@ export default function Profile() {
                 <h2 className="display-6 mb-3">
                     <i className="bi bi-clock-history me-2 text-info"></i>Історія замовлень
                 </h2>
+                {historyError && (
+                    <div className="alert alert-danger py-2 px-3 small" role="alert">
+                        {historyError}
+                    </div>
+                )}
                 {history.length === 0 ? (
                     <p className="text-muted">Немає збережених замовлень</p>
                 ) : (
